@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rathinam Campus Tour 3D</title>
+<meta name="claude:search" content="A 3D map of the Rathinam Techzone college campus for prospective students. Search and filter buildings, take a guided tour, show a route from the main gate, and switch between day and night. Unofficial student project with approximate positions.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fff;--ink:#1c1633;--mut:#655f7a;--a:#5b2a86}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1d1930;--ink:#f1eefb;--mut:#aaa4c2;--a:#a873e0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1d1930;--ink:#f1eefb;--mut:#aaa4c2;--a:#a873e0;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+#c,#app{position:relative;width:100%;height:100%}#c{position:absolute;inset:0;touch-action:none}
+.p{position:absolute;background:var(--bg);border-radius:14px;box-shadow:0 4px 18px #0004;padding:10px;z-index:3}
+#side{left:10px;top:10px;width:270px}h1{font-size:18px;margin:0 0 8px;color:var(--a)}
+input{width:100%;padding:8px;border-radius:8px;border:1px solid var(--mut);background:var(--bg);color:var(--ink)}
+button{font:inherit;border:0;border-radius:8px;padding:7px 10px;background:#8882;color:var(--ink);cursor:pointer}
+button.on,.go{background:var(--a);color:#fff}
+.row{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+#list{max-height:34vh;overflow:auto;margin-top:6px}#list button{display:block;width:100%;text-align:left;background:none}
+#bar{left:50%;bottom:10px;transform:translateX(-50%);white-space:nowrap}
+#info{right:10px;top:10px;width:290px;display:none}#info h2{margin:0;font-size:17px}#info p{color:var(--mut);margin:6px 0}
+#tour{left:50%;bottom:68px;transform:translateX(-50%);width:min(420px,94%);display:none;text-align:center}
+.l{position:absolute;transform:translate(-50%,-100%);font-size:11px;padding:3px 7px;white-space:nowrap;background:var(--bg);z-index:1;box-shadow:0 2px 6px #0005}
+#msg{position:absolute;inset:40% 10% auto;text-align:center;z-index:5}
+@media(max-width:700px){#side{width:auto;right:10px}#list{max-height:22vh}#info{top:auto;left:10px;right:10px;width:auto;bottom:64px}#tour{bottom:64px}.l{font-size:10px}}
+</style></head><body><div id="app">
+<canvas id="c"></canvas><div id="labels"></div><div id="msg">Building the campus…</div>
+<div class="p" id="side"><h1>Rathinam Campus 3D</h1><input id="q" placeholder="Search a building or facility" aria-label="Search"><div class="row" id="cats"></div><div id="list"></div></div>
+<div class="p" id="info"><h2 id="n"></h2><p id="d"></p><p id="f"></p><button class="go" id="way">Route from main gate</button> <button id="x">Close</button></div>
+<div class="p" id="tour"><b id="step"></b><p id="cap"></p><button id="prev">Previous</button> <button class="go" id="next">Next</button> <button id="exit">Exit tour</button></div>
+<div class="p" id="bar"><button id="home">Overview</button> <button id="start">Guided tour</button> <button id="night">Night</button> <button id="clear">Clear route</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+try{
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.6));R.shadowMap.enabled=true;
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(48,1,1,3000),O=new THREE.OrbitControls(C,$('c'));
+O.maxPolarAngle=1.45;O.minDistance=25;O.maxDistance=800;
+const hemi=new THREE.HemisphereLight(0xdcecff,0x8a7a55,.75),sun=new THREE.DirectionalLight(0xfff0d0,.75);
+sun.position.set(-150,220,120);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-260,right:260,top:200,bottom:-200,far:700});S.add(hemi,sun);
+const X=p=>(p-450)/2.1,Z=p=>(p-470)/2.1;
+const mat=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c},o));
+function box(w,h,d,m,x,y,z,r){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.rotation.y=r||0;b.castShadow=b.receiveShadow=true;S.add(b);return b}
+function line(pts,w,c,y){for(let i=1;i<pts.length;i++){const[a,b]=[pts[i-1],pts[i]],x1=X(a[0]),z1=Z(a[1]),x2=X(b[0]),z2=Z(b[1]),r=-Math.atan2(z2-z1,x2-x1),m=box(Math.hypot(x2-x1,z2-z1)+w*.6,.3,w,mat(c),(x1+x2)/2,y+i*.001,(z1+z2)/2,r);m.castShadow=false}}
+box(1400,2,1000,mat(0xb89a68),0,-1.2,0);
+[[450,450,620,420],[260,330,240,200]].forEach(a=>box(a[2]/2.1,.2,a[3]/2.1,mat(0x8fa958),X(a[0]),0,Z(a[1])).castShadow=false);
+const hw=[[-60,890],[200,740],[340,680],[450,660],[600,672],[750,675],[920,655],[1100,610]],nh=hw,rail=[[470,80],[700,290],[880,415],[1030,495],[1200,570]];
+line(hw,13,0x3b3d42,.2);line(hw,.6,0xffffff,.45);line(rail,5,0x6d5f52,.3);line(rail,1,0x39302a,.6);
+const N=[[745,668],[742,600],[728,500],[700,440],[755,385],[690,335],[600,290],[500,320],[360,343],[230,325],[160,345],[150,440],[165,500],[185,600],[235,715],[360,465],[550,490],[608,672]];
+const E=[...Array.from({length:14},(_,i)=>[i,i+1]),[12,15],[15,8],[15,16],[16,17],[16,3]];
+E.forEach(e=>line([N[e[0]],N[e[1]]],4.5,0x55585e,.25));
+function ground(px,py,w,d,c,name){const x=X(px),z=Z(py);box(w,.4,d,mat(c),x,.3,z);const m=mat(0xffffff);[[0,d/2-1,w-2,.4],[0,1-d/2,w-2,.4],[w/2-1,0,.4,d-2],[1-w/2,0,.4,d-2],[0,0,.4,d-2]].forEach(a=>box(a[2],.1,a[3],m,x+a[0],.55,z+a[1]))}
+ground(505,366,128,33,0x3f8f3a);ground(543,443,72,37,0x2e9b4f);ground(752,422,10,13,0xc8643c);ground(786,434,8,10,0xd9a441);ground(640,285,16,6,0x5a9a62);ground(235,530,24,16,0x2e9b4f);ground(205,270,38,42,0x9a6b42);
+const P=box(16,.6,9,mat(0x2fb6e0),X(95),.4,Z(560));
+function tex(wall,lit){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle=wall;g.fillRect(0,0,64,64);g.fillStyle=lit?'#ffd66b':'#35526e';for(let i=0;i<4;i++)g.fillRect(i*16+4,18,9,30);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
+const night=[];
+function building(px,py,w,d,fl,wall,roof,rot,solar){const x=X(px),z=Z(py),h=fl*2.6,g=new THREE.Group();
+ const side=len=>{const a=tex(wall),b=tex('#000',1);a.repeat.set(len/6,fl);b.repeat.copy(a.repeat);const m=mat(0xffffff,{map:a,emissiveMap:b,emissive:0xffffff,emissiveIntensity:0});night.push(m);return m};
+ const top=mat(roof),sw=side(w),sd=side(d),body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),[sd,sd,top,top,sw,sw]);body.position.y=h/2;body.castShadow=body.receiveShadow=true;g.add(body);
+ const add=(W,H,D,c,a,b,e)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(W,H,D),mat(c));m.position.set(a,b,e);m.castShadow=true;g.add(m)};
+ add(w+.6,.7,d+.6,roof,0,h+.2,0);add(4,3,1.5,0x5b2a86,0,1.5,d/2+.5);add(3,2,3,0xdddddd,w/3,h+1.5,0);
+ if(solar)for(let i=-w/2+2;i<w/5;i+=3)add(2.2,.3,d-2,0x1d2f57,i,h+.8,0);
+ g.position.set(x,0,z);g.rotation.y=rot||0;S.add(g);return g}
+/* name, category, px, py, w, d, floors, wall, roof, rotation, solar, description, facilities */
+const D=[
+['Main Gate','Landmarks',745,668,0,0,1,'','',0,0,'Entrance on the Pollachi road side.','Start point for routes'],
+['Engineering College','Academic',500,252,56,10,5,'#e9e4da',0xb5564a,0.68,0,'Home of engineering programmes.','Seminar hall, physics, chemistry, mechanical and Texas Instruments labs, workshop'],
+['Engineering Labs','Academic',408,240,12,44,4,'#efe9dc',0x9a9a9a,-0.12,0,'Laboratory block beside the engineering college.','Electrical, civil, soil, fluid mechanics, ECE and machines labs'],
+['Admin, Architecture & MBA','Academic',590,262,24,9,4,'#e6e0d2',0x8f8f96,0.68,1,'Administration, management and architecture block.','Admin offices, MBA, School of Architecture'],
+['School of Law','Academic',690,375,14,10,3,'#d9c6a8',0x7b3f35,0,0,'Location to be verified.','Law programmes, moot court training'],
+['Arts & Science College','Academic',735,462,18,16,5,'#f2f0ea',0x3e6fae,0.5,0,'Arts and science programmes.','IT department, CDF lab, Viscom studio, exam office'],
+['Food Court','Student life',672,512,16,16,3,'#f3d9b1',0xc2603e,-0.3,0,'Where students eat and study.','Food court, bakery, arts library, seminar hall, Rathina Vani 90.8 FM'],
+['IT Park','Careers',300,405,34,30,6,'#dfe6ee',0x777d86,-0.2,1,'Companies on campus, next to classrooms.','Software companies, ATM'],
+['IT Park Block 2','Careers',215,440,18,24,4,'#e8e8e8',0x8a8a8a,-0.2,1,'Second IT park building.','Company offices'],
+['SEZ IT Park','Careers',340,525,18,30,3,'#dbe2e8',0x9ca3ab,-0.2,1,'Special economic zone for technology firms.','Office space'],
+['L&T Skill Centre','Careers',640,322,14,9,2,'#f0e6c8',0x4d6b8a,0.6,0,'Skill training centre.','Industry skill courses'],
+['Grand Hall','Events',270,590,34,28,3,'#f4e3c1',0x8c3b5a,-0.2,0,'Large event venue. Location to be verified.','Functions, conferences, cultural events'],
+['HCLTech','Careers',478,205,44,7,3,'#e4e4ea',0x6d7890,.68,0,'Technology company on campus.','Office space'],
+['Admission Centre','Academic',690,575,16,10,3,'#f2ead8',0x3d7a5a,-.2,1,'Start here for admissions.','Enquiries and help desk'],
+['Bus Yard','Student life',205,240,0,0,1,'','',0,0,'Where college buses wait.','Transport'],
+['Library','Student life',585,632,20,13,3,'#eeeae0',0x5d6470,-.2,1,'Library under a solar roof.','Books, study space'],
+['Research Hub','Careers',622,348,13,9,3,'#e8e2d4',0x9c5b48,.65,0,'Research and project space.','Research, incubation'],
+['Fashion Technology','Academic',538,272,26,9,3,'#e7ddea',0x8a8f99,.68,0,'Fashion design programmes.','Design studios'],
+['Temple','Events',690,295,6,6,2,'#f6c453',0xc0392b,0.6,0,'Campus temple.','Prayer space'],
+['Boys Hostel','Hostels',100,330,18,9,4,'#e4d3c0',0x8d5a44,0,0,'Accommodation for male students.','Rooms (demo data)'],
+['Student Hostels','Hostels',105,420,20,9,4,'#eee2d0',0xa4574a,0.1,0,'Hostel zone blocks. Allocation to be verified.','Rooms (demo data)'],
+['Girls & NRI Hostel','Hostels',333,285,14,11,4,'#f3dfe0',0x9b5c72,0.2,0,'Girls and NRI student accommodation.','Rooms (demo data)'],
+['Football Ground','Sports',543,443,0,0,1,'','',0,0,'The big green near engineering.','Football'],
+['Basketball & Volleyball','Sports',765,425,0,0,1,'','',0,0,'Courts near the arts college.','Basketball, volleyball'],
+['Cricket Nets','Sports',640,285,0,0,1,'','',0,0,'Practice nets by the railway line.','Cricket practice'],
+['Turf','Sports',235,530,0,0,1,'','',0,0,'Location approximate.','Turf games'],
+['Swimming Pool','Sports',95,560,0,0,1,'','',0,0,'Student access to be confirmed.','Swimming']];
+const places=D.map(a=>{const p={name:a[0],cat:a[1],x:X(a[2]),z:Z(a[3]),px:a[2],py:a[3],h:a[6]*2.6+3,desc:a[11],fac:a[12]};
+ if(a[4]){p.obj=building(a[2],a[3],a[4],a[5],a[6],a[7],a[8],a[9],a[10]);p.obj.traverse(o=>o.userData.p=p)}
+ const l=document.createElement('button');l.className='l';l.textContent=p.name;l.onclick=()=>pick(p);$('labels').append(l);p.l=l;return p});
+[[315,320],[420,500],[430,550]].forEach(a=>building(a[0],a[1],14,8,3,'#eee2d0',0x8a8f99,-.2));
+line([[725,668],[765,668]],2,0x5b2a86,7);[725,765].forEach(p=>box(1.5,8,1.5,mat(0x5b2a86),X(p),4,Z(668)));
+box(58,9,66,mat(0x5f6b85),X(692),4.5,Z(175),-.12);
+/* open plots, sheds and neighbourhood houses */
+const plots=[[320,700,500,950,0x8a5a38],[505,690,690,945,0x7d4f33],[0,365,130,500,0xa0643f],[165,115,270,215,0x7a4a2e]];
+plots.forEach(([a,b,c,d,col])=>box((c-a)/2.1,.3,(d-b)/2.1,mat(col),X((a+c)/2),.05,Z((b+d)/2)).castShadow=false);
+[[120,305,85,58],[275,590,85,70],[330,515,45,50],[375,570,42,58],[435,550,40,44],[320,160,45,85],[690,130,100,58],[505,625,26,45],[818,710,40,40],[270,660,42,55]].forEach(([px,py,w,d],i)=>{if(i!=1)box(w/2.1,4,d/2.1,mat([0x7f93ad,0x9aa4b0,0x6e86a8][i%3]),X(px),2,Z(py),-.18)});
+for(let i=0;i<520;i++){const px=Math.random()*1500-250,py=Math.random()*1000;if(plots.some(([a,b,c,d])=>px>a-15&&px<c+15&&py>b-15&&py<d+15)||(px>60&&px<830&&py>150&&py<660)||hw.concat(rail,[[600,200],[800,350],[950,450]]).some(q=>Math.hypot(q[0]-px,q[1]-py)<70))continue;const h=2+Math.random()*4;box(4+Math.random()*5,h,4+Math.random()*5,mat([0xd9d2c5,0xc9b8a6,0xb7c3cf,0xcf8f7a][i%4]),X(px),h/2,Z(py),Math.random()*.4)}
+/* trees along roads */
+const tg=new THREE.IcosahedronGeometry(1.8,0),trees=new THREE.InstancedMesh(tg,mat(0xffffff),1400),M=new THREE.Object3D();let n=0;
+const tree=(x,z)=>{if(n>1399||places.some(p=>Math.hypot(p.x-x,p.z-z)<12))return;M.position.set(x,2.2,z);M.scale.setScalar(.7+Math.random()*.6);M.updateMatrix();trees.setMatrixAt(n,M.matrix);trees.setColorAt(n++,new THREE.Color().setHSL(.27+Math.random()*.07,.5,.25+Math.random()*.12))};
+E.forEach(e=>{const a=N[e[0]],b=N[e[1]],x=X(a[0]),z=Z(a[1]),dx=X(b[0])-x,dz=Z(b[1])-z,L=Math.hypot(dx,dz);for(let s=5;s<L;s+=8)[-4.5,4.5].forEach(o=>tree(x+dx*s/L-dz/L*o,z+dz*s/L+dx/L*o))});
+for(let i=0;i<220;i++)tree((Math.random()-.5)*520,(Math.random()-.5)*300);for(let i=0;i<450;i++){const px=600+Math.random()*330,py=110+Math.random()*190;if(py<px-470)tree(X(px),Z(py))}trees.count=n;trees.castShadow=true;S.add(trees);
+/* moving train, cars, parked buses */
+const movers=[];const move=(path,m,s,t)=>movers.push({p:path,m,s,t});
+for(let i=0;i<7;i++)move(rail,box(10,3.5,3,mat(i?0x2563a8:0xb83227),0,0,0),.012,i*.0185);
+for(let i=0;i<14;i++)move(i%2?hw:nh,box(4,1.8,2.2,mat([0xffffff,0xd94141,0x2b2b2b,0xf2b705][i%4]),0,0,0),.04,i/14);
+for(let i=0;i<8;i++)box(3,2.6,8,mat(0xf5b301),X(170)+i*5,1.6,Z(245));
+function along(path,t){const i=Math.min(path.length-2,Math.floor(t*(path.length-1))),f=t*(path.length-1)-i,a=path[i],b=path[i+1];return[X(a[0]+(b[0]-a[0])*f),Z(a[1]+(b[1]-a[1])*f),-Math.atan2(Z(b[1])-Z(a[1]),X(b[0])-X(a[0]))]}
+/* camera, selection, route */
+let fly,sel,route=[],cat='All',stop=0;
+const go=(pos,at)=>fly={pos:new THREE.Vector3(...pos),at:new THREE.Vector3(...at)};
+const focus=p=>go([p.x+28,42,p.z+52],[p.x,4,p.z]);
+const glow=(p,v)=>p&&p.obj&&p.obj.children[0].material.forEach(m=>{if(!m.emissiveMap)m.emissive.setHex(v?0x553300:0)});
+function pick(p){glow(sel);sel=p;glow(p,1);$('n').textContent=p.name;$('d').textContent=p.desc;$('f').textContent=p.cat+': '+p.fac;$('info').style.display='block';$('list').innerHTML='';$('q').value='';focus(p)}
+function close(){glow(sel);sel=null;$('info').style.display='none'}
+const clear=()=>{route.forEach(m=>S.remove(m));route=[]};
+const d2=(a,b)=>Math.hypot(X(a[0])-X(b[0]),Z(a[1])-Z(b[1]));
+$('way').onclick=()=>{if(!sel)return;clear();const t=[sel.px,sel.py],used=new Set(E.flat());let end=0;used.forEach(i=>{if(d2(N[i],t)<d2(N[end],t))end=i});
+ const dist=N.map(()=>1e9),prev=[],q=new Set(used);dist[0]=0;while(q.size){let u=[...q].reduce((a,b)=>dist[b]<dist[a]?b:a);q.delete(u);E.forEach(([a,b])=>{const v=a==u?b:b==u?a:null;if(v!=null&&dist[u]+d2(N[u],N[v])<dist[v]){dist[v]=dist[u]+d2(N[u],N[v]);prev[v]=u}})}
+ const path=[t];for(let i=end;i!=null;i=prev[i])path.push(N[i]);const before=S.children.length;line(path,2,0xff2d75,1);route=S.children.slice(before);
+ $('d').textContent='Follow the pink line from the Main Gate. About '+Math.round((dist[end]+d2(N[end],t))*3/10)*10+' m (rough estimate).';go([0,360,180],[0,0,0])};
+const T=[['Main Gate','Welcome to Rathinam. Your visit starts here.'],['IT Park','Technology companies share the campus with students.'],['Arts & Science College','Arts, science and computing programmes.'],['Food Court','Eat, study and catch up with friends.'],['Football Ground','Open green space for sport.'],['Engineering College','Labs, workshop and seminar hall.'],['School of Law','The campus home for law students.'],['Grand Hall','The venue for big events.'],['Student Hostels','Stay close to your classes.']];
+function show(){close();const[name,c]=T[stop];$('tour').style.display='block';$('step').textContent='Stop '+(stop+1)+' of '+T.length+': '+name;$('cap').textContent=c;$('next').textContent=stop<T.length-1?'Next':'Finish';const p=places.find(p=>p.name==name);focus(p)}
+const home=()=>go([0,300,270],[0,0,0]),end=()=>{$('tour').style.display='none';home()};
+$('start').onclick=()=>{stop=0;clear();show()};$('next').onclick=()=>{++stop<T.length?show():end()};$('prev').onclick=()=>{stop=Math.max(0,stop-1);show()};$('exit').onclick=end;
+$('x').onclick=close;$('home').onclick=()=>{close();end()};$('clear').onclick=clear;
+function list(){const q=$('q').value.toLowerCase();$('list').innerHTML='';if(!q&&cat=='All')return;places.filter(p=>(cat=='All'||p.cat==cat)&&(p.name+p.fac).toLowerCase().includes(q)).forEach(p=>{const b=document.createElement('button');b.textContent=p.name;b.onclick=()=>pick(p);$('list').append(b)});if(!$('list').children.length)$('list').textContent='No match. Try “lab” or “hostel”.'}
+['All',...new Set(places.map(p=>p.cat))].forEach(c=>{const b=document.createElement('button');b.textContent=c;if(c=='All')b.className='on';b.onclick=()=>{cat=c;[...$('cats').children].forEach(e=>e.className=e==b?'on':'');list()};$('cats').append(b)});$('q').oninput=list;
+let dark=false;const sky=()=>{S.background=new THREE.Color(dark?0x0c1030:0xbfdcf2);S.fog=new THREE.Fog(S.background,500,1100);sun.intensity=dark?.12:.75;hemi.intensity=dark?.28:.75;night.forEach(m=>m.emissiveIntensity=dark?.9:0);$('night').textContent=dark?'Day':'Night'};
+$('night').onclick=()=>{dark=!dark;sky()};sky();
+let down;$('c').onpointerdown=e=>{down=[e.clientX,e.clientY];fly=null};
+$('c').onpointerup=e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=$('c').getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},C);const h=ray.intersectObjects(places.filter(p=>p.obj).map(p=>p.obj),true)[0];if(h)pick(h.object.userData.p)};
+addEventListener('keydown',e=>{if(e.key=='Escape'){close();$('tour').style.display='none'}});
+const size=()=>{const w=$('app').clientWidth,h=$('app').clientHeight;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()};addEventListener('resize',size);size();
+C.position.set(200,400,500);home();$('msg').remove();
+const v=new THREE.Vector3(),clock=new THREE.Clock();
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);
+ if(fly){const k=1-Math.pow(.03,dt);C.position.lerp(fly.pos,k);O.target.lerp(fly.at,k);if(C.position.distanceTo(fly.pos)<1)fly=null}
+ O.update();
+ movers.forEach(o=>{o.t=(o.t+o.s*dt)%1;const[x,z,r]=along(o.p,o.t);o.m.position.set(x,2.2,z);o.m.rotation.y=r});
+ const w=$('app').clientWidth,h=$('app').clientHeight;places.forEach(p=>{v.set(p.x,p.h,p.z);const far=C.position.distanceTo(v)>520;v.project(C);p.l.style.display=v.z<1&&!far?'':'none';p.l.style.left=(v.x+1)*w/2+'px';p.l.style.top=(1-v.y)*h/2+'px'});
+ R.render(S,C)})();
+}catch(e){$('msg').textContent='The 3D map could not start. Use a recent browser with WebGL turned on and reload.';console.error(e)}
+</script></body></html>
